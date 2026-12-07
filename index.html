@@ -98,7 +98,13 @@
         <h2>Press a shortcut</h2>
         <p>While this tab is open, this page catches common shortcuts instead of your browser, so nothing gets saved or printed. Shortcuts that close tabs or windows are left out on purpose.</p>
       </div>
-      <div class="combo" id="combo" aria-live="polite"><span class="muted">Hold a modifier and press a key</span></div>
+      <label for="shortcutPack">Practice pack
+        <select id="shortcutPack">
+          <option value="general">Everyday shortcuts</option>
+          <option value="blender">Blender 3D Viewport (3D &amp; Creative)</option>
+        </select>
+      </label>
+      <div class="combo" id="combo" tabindex="0" role="group" aria-label="Shortcut practice area; focus here to try Tab" aria-live="polite"><span class="muted">Hold a modifier and press a key</span></div>
       <div class="shortcut-grid">
         <ul class="shortcut-list" id="shortcutList"></ul>
         <div class="log-wrap">

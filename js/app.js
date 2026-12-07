@@ -1,6 +1,7 @@
 import { buildKeyboard, KEYS, LAYOUTS, IS_MAC, keyFor, codeForChar } from './keyboard.js';
 import { COLORWAYS, applyColorway, PROFILES_CAP, SITE_THEMES } from './themes.js';
 import { SwitchSynth, PROFILES, CASES } from './audio.js';
+import { BLENDER_SHORTCUTS, shortcutMatches, virtualModifierKind, toggleVirtualModifier, virtualKeyEvent } from './shortcut-packs.mjs';
 
 const $ = (id) => document.getElementById(id);
 const synth = new SwitchSynth();
@@ -68,7 +69,7 @@ function toast(msg) {
 /* ---------- Key state ---------- */
 const held = new Set();
 const tested = new Set();
-let virtualShift = false;
+let virtualModifiers = { shift: false, ctrl: false, meta: false };
 const MODS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight']);
 
 function setPressed(code, on) {
@@ -168,16 +169,18 @@ plate.addEventListener('pointerdown', (e) => {
   const code = keyEl.dataset.code;
   keyEl.setPointerCapture?.(e.pointerId);
 
-  if (code === 'ShiftLeft' || code === 'ShiftRight') {
-    virtualShift = !virtualShift;
-    document.querySelectorAll('.key[data-code^="Shift"]').forEach((k) => k.classList.toggle('latched', virtualShift));
-    press({ code, key: 'Shift', virtual: true });
+  if (virtualModifierKind(code)) {
+    virtualModifiers = toggleVirtualModifier(virtualModifiers, code);
+    document.querySelectorAll('.key').forEach((k) => {
+      const kind = virtualModifierKind(k.dataset.code);
+      if (kind) k.classList.toggle('latched', virtualModifiers[kind]);
+    });
+    press(virtualKeyEvent(code, keyFor(code, virtualModifiers.shift), virtualModifiers));
     return;
   }
-  const shifted = virtualShift;
-  press({ code, key: keyFor(code, shifted), shift: shifted, virtual: true });
-  if (virtualShift && !MODS.has(code)) {
-    virtualShift = false;
+  press(virtualKeyEvent(code, keyFor(code, virtualModifiers.shift), virtualModifiers));
+  if (!MODS.has(code)) {
+    virtualModifiers = { shift: false, ctrl: false, meta: false };
     document.querySelectorAll('.key.latched').forEach((k) => k.classList.remove('latched'));
   }
 });
@@ -361,7 +364,14 @@ const SHORTCUTS = [
   { id: 'linestart', name: 'Start of line', code: IS_MAC ? 'ArrowLeft' : 'Home', mod: IS_MAC },
   { id: 'emoji', name: IS_MAC ? 'Emoji picker' : 'Emoji picker', code: IS_MAC ? 'Space' : 'Period', mod: !IS_MAC, ctrlMac: IS_MAC, meta: !IS_MAC },
 ];
-const done = new Set(store.get('shortcutsDone', []));
+const SHORTCUT_PACKS = { general: SHORTCUTS, blender: BLENDER_SHORTCUTS };
+let selectedPack = store.get('shortcutPack', 'general');
+if (!Object.hasOwn(SHORTCUT_PACKS, selectedPack)) selectedPack = 'general';
+const packSelect = $('shortcutPack');
+packSelect.value = selectedPack;
+const doneKey = () => selectedPack === 'general' ? 'shortcutsDone' : `shortcutsDone:${selectedPack}`;
+const activeShortcuts = () => SHORTCUT_PACKS[selectedPack];
+let done = new Set(store.get(doneKey(), []));
 
 function shortcutKeys(s) {
   const parts = [];
@@ -377,7 +387,9 @@ function shortcutKeys(s) {
 }
 
 const listEl = $('shortcutList');
-SHORTCUTS.forEach((s) => {
+function renderShortcutList() {
+  listEl.replaceChildren();
+  activeShortcuts().forEach((s) => {
   const li = document.createElement('li');
   li.dataset.id = s.id;
   if (done.has(s.id)) li.classList.add('done');
@@ -388,29 +400,30 @@ SHORTCUTS.forEach((s) => {
   keys.className = 'keys';
   shortcutKeys(s).forEach((p) => { const k = document.createElement('kbd'); k.textContent = p; keys.appendChild(k); });
   li.append(label, keys);
-  listEl.appendChild(li);
-});
-
-function matchShortcut(ev, code) {
-  const ctrl = !!ev.ctrl, meta = !!ev.meta, alt = !!ev.alt, shift = !!ev.shift;
-  return SHORTCUTS.find((s) => {
-    if (s.code !== code) return false;
-    let wantCtrl, wantMeta;
-    if (s.ctrlMac) { wantCtrl = true; wantMeta = true; }
-    else if (s.meta) { wantCtrl = false; wantMeta = true; }
-    else { wantCtrl = s.mod && !IS_MAC; wantMeta = s.mod && IS_MAC; }
-    return ctrl === wantCtrl && meta === wantMeta && alt === !!s.alt && shift === !!s.shift;
+    listEl.appendChild(li);
   });
+}
+renderShortcutList();
+packSelect.addEventListener('change', () => {
+  selectedPack = packSelect.value;
+  store.set('shortcutPack', selectedPack);
+  done = new Set(store.get(doneKey(), []));
+  renderShortcutList();
+  renderCombo();
+  $('combo').focus();
+});
+function matchShortcut(ev, code) {
+  return activeShortcuts().find((s) => shortcutMatches(s, ev, code, IS_MAC));
 }
 
 const comboEl = $('combo');
 function renderCombo(last, name) {
   const parts = [];
   const has = (a, b) => held.has(a) || held.has(b);
-  if (has('ControlLeft', 'ControlRight')) parts.push('Ctrl');
-  if (has('MetaLeft', 'MetaRight') || held.has('ContextMenu')) parts.push(IS_MAC ? '⌘' : 'Win');
+  if (has('ControlLeft', 'ControlRight') || virtualModifiers.ctrl) parts.push('Ctrl');
+  if (has('MetaLeft', 'MetaRight') || held.has('ContextMenu') || virtualModifiers.meta) parts.push(IS_MAC ? '⌘' : 'Win');
   if (has('AltLeft', 'AltRight')) parts.push(IS_MAC ? '⌥' : 'Alt');
-  if (has('ShiftLeft', 'ShiftRight')) parts.push('Shift');
+  if (has('ShiftLeft', 'ShiftRight') || virtualModifiers.shift) parts.push('Shift');
   if (last) parts.push(last);
   comboEl.replaceChildren();
   if (!parts.length) {
@@ -446,11 +459,11 @@ function shortcutPress(ev, code) {
   if (hit) {
     ev.original?.preventDefault();
     done.add(hit.id);
-    store.set('shortcutsDone', [...done]);
+    store.set(doneKey(), [...done]);
     const li = listEl.querySelector(`[data-id="${hit.id}"]`);
     li.classList.add('done', 'flash');
     setTimeout(() => li.classList.remove('flash'), 600);
-    if (done.size === SHORTCUTS.length) toast('All shortcuts found.');
+    if (done.size === activeShortcuts().length) toast('All shortcuts found.');
   }
 }
 
@@ -627,7 +640,7 @@ segButtons($('sizeSeg'), LAYOUTS, look.layout, (id) => {
   if (id === look.layout) return;
   if (game) game.stop(false);
   releaseAll();
-  virtualShift = false;
+  virtualModifiers = { shift: false, ctrl: false, meta: false };
   tested.clear();
   $('testedCount').textContent = 0;
   look.layout = id;
