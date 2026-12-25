@@ -1,7 +1,7 @@
 import { buildKeyboard, KEYS, LAYOUTS, IS_MAC, keyFor, codeForChar } from './keyboard.js';
 import { COLORWAYS, applyColorway, PROFILES_CAP, SITE_THEMES } from './themes.js';
 import { SwitchSynth, PROFILES, CASES } from './audio.js';
-import { BLENDER_SHORTCUTS, shortcutMatches, virtualModifierKind, toggleVirtualModifier, virtualKeyEvent } from './shortcut-packs.mjs';
+import { BASH_SHORTCUTS, BLENDER_SHORTCUTS, shortcutMatches, virtualModifierKind, toggleVirtualModifier, virtualKeyEvent } from './shortcut-packs.mjs';
 
 const $ = (id) => document.getElementById(id);
 const synth = new SwitchSynth();
@@ -364,7 +364,7 @@ const SHORTCUTS = [
   { id: 'linestart', name: 'Start of line', code: IS_MAC ? 'ArrowLeft' : 'Home', mod: IS_MAC },
   { id: 'emoji', name: IS_MAC ? 'Emoji picker' : 'Emoji picker', code: IS_MAC ? 'Space' : 'Period', mod: !IS_MAC, ctrlMac: IS_MAC, meta: !IS_MAC },
 ];
-const SHORTCUT_PACKS = { general: SHORTCUTS, blender: BLENDER_SHORTCUTS };
+const SHORTCUT_PACKS = { general: SHORTCUTS, blender: BLENDER_SHORTCUTS, bash: BASH_SHORTCUTS };
 let selectedPack = store.get('shortcutPack', 'general');
 if (!Object.hasOwn(SHORTCUT_PACKS, selectedPack)) selectedPack = 'general';
 const packSelect = $('shortcutPack');
@@ -376,6 +376,7 @@ let done = new Set(store.get(doneKey(), []));
 function shortcutKeys(s) {
   const parts = [];
   if (s.ctrlMac) parts.push('Ctrl', '⌘');
+  else if (s.ctrl) parts.push('Ctrl');
   else if (s.meta) parts.push('Win');
   else if (s.mod) parts.push(MOD_LABEL);
   if (s.alt) parts.push(IS_MAC ? '⌥' : 'Alt');
