@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BLENDER_SHORTCUTS, shortcutMatches, virtualKeyEvent, toggleVirtualModifier, virtualModifierKind } from '../js/shortcut-packs.mjs';
+import { BASH_SHORTCUTS, BLENDER_SHORTCUTS, shortcutMatches, virtualKeyEvent, toggleVirtualModifier, virtualModifierKind } from '../js/shortcut-packs.mjs';
+
+test('Bash Readline uses Control on every platform and avoids tab-closing shortcuts', () => {
+  assert.equal(new Set(BASH_SHORTCUTS.map((s) => s.id)).size, BASH_SHORTCUTS.length);
+  assert.deepEqual(BASH_SHORTCUTS.map((s) => s.code).sort(),
+    ['KeyA', 'KeyE', 'KeyK', 'KeyL', 'KeyR', 'KeyT', 'KeyU', 'KeyY']);
+  for (const s of BASH_SHORTCUTS) {
+    for (const isMac of [false, true]) {
+      assert.ok(shortcutMatches(s, { ctrl: true }, s.code, isMac));
+      assert.equal(shortcutMatches(s, { meta: true }, s.code, isMac), false);
+      assert.equal(shortcutMatches(s, { ctrl: true, shift: true }, s.code, isMac), false);
+      assert.equal(shortcutMatches(s, {}, s.code, isMac), false);
+    }
+  }
+});
 
 test('Blender pack has nine distinct, useful shortcuts', () => {
   assert.equal(BLENDER_SHORTCUTS.length, 9);
